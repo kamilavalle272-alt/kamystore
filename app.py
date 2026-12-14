@@ -106,6 +106,77 @@ def guardar_imagen_producto(file_storage):
     return f"/static/img/productos/{nombre_archivo}"
 
 
+def construir_recibo_y_whatsapp(cur, venta_id):
+    cur.execute(
+        """
+        SELECT
+            v.id,
+            COALESCE(c.nombre, 'Cliente sin registrar'),
+            COALESCE(c.telefono, ''),
+            v.tipo_pago,
+            v.total,
+            v.monto_pagado,
+            v.saldo_pendiente,
+            v.estado,
+            v.fecha
+        FROM ventas v
+        LEFT JOIN clientes c ON c.id = v.cliente_id
+        WHERE v.id = %s;
+        """,
+        (venta_id,),
+    )
+    venta = cur.fetchone()
+    if not venta:
+        return None, None, None
+
+    cur.execute(
+        """
+        SELECT
+            p.nombre,
+            dv.cantidad,
+            dv.precio_unitario,
+            dv.subtotal
+        FROM detalle_ventas dv
+        JOIN productos p ON p.id = dv.producto_id
+        WHERE dv.venta_id = %s
+        ORDER BY dv.id ASC;
+        """,
+        (venta_id,),
+    )
+    items_venta = cur.fetchall()
+
+    lineas = [
+        f"*Kamy Store · Recibo de Venta #{venta[0]}*",
+        f"Fecha: {venta[8]}",
+        f"Cliente: {venta[1]}",
+        f"Tipo: {'Crédito / Fiado' if venta[3] == 'credito' else 'Contado'}",
+        "",
+        "*Detalle:*",
+    ]
+    for it in items_venta:
+        lineas.append(f"• {it[0]} (x{it[1]}) - C$ {it[3]}")
+
+    lineas.append("")
+    lineas.append(f"*Total: C$ {venta[4]}*")
+    lineas.append(f"Pagado/Abonado: C$ {venta[5]}")
+    if to_decimal(venta[6]) > 0:
+        lineas.append(f"*Saldo pendiente: C$ {venta[6]}*")
+    lineas.append("¡Gracias por tu compra!")
+
+    mensaje_codificado = quote("\n".join(lineas), safe="")
+    digitos_tel = "".join(ch for ch in (venta[2] or "") if ch.isdigit())
+    if len(digitos_tel) == 8:
+        digitos_tel = "505" + digitos_tel
+
+    whatsapp_url = (
+        f"https://wa.me/{digitos_tel}?text={mensaje_codificado}"
+        if digitos_tel
+        else f"https://wa.me/?text={mensaje_codificado}"
+    )
+
+    return venta, items_venta, whatsapp_url
+
+
 @app.route("/")
 def index():
     conn = get_db_connection()
@@ -170,79 +241,12 @@ def index():
 def recibo_venta(venta_id):
     conn = get_db_connection()
     cur = conn.cursor()
-
-    cur.execute(
-        """
-        SELECT
-            v.id,
-            COALESCE(c.nombre, 'Cliente sin registrar'),
-            COALESCE(c.telefono, ''),
-            v.tipo_pago,
-            v.total,
-            v.monto_pagado,
-            v.saldo_pendiente,
-            v.estado,
-            v.fecha
-        FROM ventas v
-        LEFT JOIN clientes c ON c.id = v.cliente_id
-        WHERE v.id = %s;
-        """,
-        (venta_id,),
-    )
-    venta = cur.fetchone()
-
-    if not venta:
-        cur.close()
-        conn.close()
-        return "Recibo de venta no encontrado", 404
-
-    cur.execute(
-        """
-        SELECT
-            p.nombre,
-            dv.cantidad,
-            dv.precio_unitario,
-            dv.subtotal
-        FROM detalle_ventas dv
-        JOIN productos p ON p.id = dv.producto_id
-        WHERE dv.venta_id = %s
-        ORDER BY dv.id ASC;
-        """,
-        (venta_id,),
-    )
-    items_venta = cur.fetchall()
-
+    venta, items_venta, whatsapp_url = construir_recibo_y_whatsapp(cur, venta_id)
     cur.close()
     conn.close()
 
-    lineas = [
-        f"*Kamy Store · Recibo de Venta #{venta[0]}*",
-        f"Fecha: {venta[8]}",
-        f"Cliente: {venta[1]}",
-        f"Tipo: {'Crédito / Fiado' if venta[3] == 'credito' else 'Contado'}",
-        "",
-        "*Detalle:*",
-    ]
-    for it in items_venta:
-        lineas.append(f"• {it[0]} (x{it[1]}) - C$ {it[3]}")
-
-    lineas.append("")
-    lineas.append(f"*Total: C$ {venta[4]}*")
-    lineas.append(f"Pagado/Abonado: C$ {venta[5]}")
-    if to_decimal(venta[6]) > 0:
-        lineas.append(f"*Saldo pendiente: C$ {venta[6]}*")
-    lineas.append("¡Gracias por tu compra!")
-
-    mensaje_codificado = quote("\n".join(lineas), safe="")
-    digitos_tel = "".join(ch for ch in (venta[2] or "") if ch.isdigit())
-    if len(digitos_tel) == 8:
-        digitos_tel = "505" + digitos_tel
-
-    whatsapp_url = (
-        f"https://wa.me/{digitos_tel}?text={mensaje_codificado}"
-        if digitos_tel
-        else f"https://wa.me/?text={mensaje_codificado}"
-    )
+    if not venta:
+        return "Recibo de venta no encontrado", 404
 
     return render_template(
         "recibo.html",
@@ -1090,5 +1094,301 @@ def compras():
     )
 
 
+@app.route("/movil", methods=["GET", "POST"])
+@app.route("/movil/ventas", methods=["GET", "POST"])
+def movil_ventas():
+    conn = get_db_connection()
+    cur = conn.cursor()
+    asegurar_columnas_productos(cur)
+
+    if request.method == "POST":
+        cliente_raw = request.form.get("cliente_id", "").strip()
+        cliente_id = int(cliente_raw) if cliente_raw else None
+        tipo_pago = request.form.get("tipo_pago", "contado").strip().lower()
+        metodo_pago = request.form.get("metodo_pago", "efectivo").strip().lower()
+
+        if tipo_pago not in ("contado", "credito"):
+            cur.close()
+            conn.close()
+            return "Tipo de venta no válido", 400
+
+        if metodo_pago not in ("efectivo", "transferencia"):
+            metodo_pago = "efectivo"
+
+        abono_inicial = redondear_moneda(to_decimal(request.form.get("abono_inicial", "0")))
+        producto_ids = request.form.getlist("producto_id")
+        cantidades = request.form.getlist("cantidad")
+
+        detalles = []
+        total_venta = Decimal("0.00")
+
+        for pid_str, cant_str in zip(producto_ids, cantidades):
+            if not pid_str or not cant_str:
+                continue
+            cant = to_decimal(cant_str)
+            if cant <= 0:
+                continue
+
+            pid = int(pid_str)
+            cur.execute(
+                """
+                SELECT nombre, precio, COALESCE(precio_credito, precio), stock
+                FROM productos
+                WHERE id = %s;
+                """,
+                (pid,),
+            )
+            prod = cur.fetchone()
+            if not prod:
+                cur.close()
+                conn.close()
+                return f"Producto #{pid} no existe", 400
+
+            nombre_prod, precio_contado, precio_fiado, stock_actual = prod
+            precio_unit = obtener_precio_por_tipo_venta(tipo_pago, precio_contado, precio_fiado)
+            stock_actual = to_decimal(stock_actual)
+
+            if cant > stock_actual:
+                cur.close()
+                conn.close()
+                return f"Stock insuficiente para {nombre_prod} (disponible: {stock_actual})", 400
+
+            subtotal = redondear_moneda(cant * precio_unit)
+            total_venta = redondear_moneda(total_venta + subtotal)
+            detalles.append((pid, cant, precio_unit, subtotal))
+
+        if not detalles:
+            cur.close()
+            conn.close()
+            return "Debes agregar al menos un producto con cantidad mayor que 0", 400
+
+        if tipo_pago == "contado":
+            monto_pagado = total_venta
+            saldo_pendiente = Decimal("0.00")
+            estado = "pagada"
+        else:
+            if abono_inicial < Decimal("0.00") or abono_inicial > total_venta:
+                cur.close()
+                conn.close()
+                return "El abono inicial debe estar entre 0 y el total de la venta", 400
+            monto_pagado = abono_inicial
+            saldo_pendiente = redondear_moneda(total_venta - monto_pagado)
+            estado = "pagada" if saldo_pendiente == Decimal("0.00") else "pendiente"
+
+        cur.execute(
+            """
+            INSERT INTO ventas (cliente_id, tipo_pago, total, monto_pagado, saldo_pendiente, estado)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            RETURNING id;
+            """,
+            (cliente_id, tipo_pago, total_venta, monto_pagado, saldo_pendiente, estado),
+        )
+        venta_id = cur.fetchone()[0]
+
+        for pid, cant, precio_unit, subtotal in detalles:
+            cur.execute(
+                """
+                INSERT INTO detalle_ventas (venta_id, producto_id, cantidad, precio_unitario, subtotal)
+                VALUES (%s, %s, %s, %s, %s);
+                """,
+                (venta_id, pid, cant, precio_unit, subtotal),
+            )
+            cur.execute(
+                """
+                UPDATE productos
+                SET stock = stock - %s
+                WHERE id = %s;
+                """,
+                (cant, pid),
+            )
+
+        monto_pagado = redondear_moneda(monto_pagado)
+        if monto_pagado > Decimal("0.00") and metodo_pago == "efectivo":
+            motivo_caja = "venta" if tipo_pago == "contado" else "abono"
+            concepto_caja = (
+                f"Venta #{venta_id} al contado"
+                if tipo_pago == "contado"
+                else f"Abono inicial venta #{venta_id}"
+            )
+            cur.execute(
+                """
+                INSERT INTO movimientos_caja (tipo, motivo, metodo, monto, concepto, venta_id)
+                VALUES ('entrada', %s, 'efectivo', %s, %s, %s);
+                """,
+                (motivo_caja, monto_pagado, concepto_caja, venta_id),
+            )
+
+        conn.commit()
+        cur.close()
+        conn.close()
+        return redirect(url_for("movil_recibo", venta_id=venta_id))
+
+    cur.execute("SELECT id, nombre FROM clientes ORDER BY nombre ASC;")
+    lista_clientes = cur.fetchall()
+
+    cur.execute(
+        """
+        SELECT id, nombre, precio, stock, COALESCE(precio_credito, precio)
+        FROM productos
+        WHERE activo = TRUE AND stock > 0
+        ORDER BY nombre ASC;
+        """
+    )
+    lista_productos = cur.fetchall()
+
+    cur.close()
+    conn.close()
+
+    return render_template(
+        "movil_pos.html",
+        lista_clientes=lista_clientes,
+        lista_productos=lista_productos,
+    )
+
+
+@app.route("/movil/recibo/<int:venta_id>")
+def movil_recibo(venta_id):
+    conn = get_db_connection()
+    cur = conn.cursor()
+    venta, items_venta, whatsapp_url = construir_recibo_y_whatsapp(cur, venta_id)
+    cur.close()
+    conn.close()
+
+    if not venta:
+        return "Recibo no encontrado", 404
+
+    return render_template(
+        "recibo.html",
+        venta=venta,
+        items_venta=items_venta,
+        whatsapp_url=whatsapp_url,
+    )
+
+
+@app.route("/movil/abonos", methods=["GET", "POST"])
+def movil_abonos():
+    conn = get_db_connection()
+    cur = conn.cursor()
+
+    if request.method == "POST":
+        venta_id = int(request.form["venta_id"])
+        monto = redondear_moneda(to_decimal(request.form["monto"]))
+        metodo = request.form.get("metodo", "efectivo").strip().lower()
+        if metodo not in ("efectivo", "transferencia"):
+            metodo = "efectivo"
+        nota = request.form.get("nota", "").strip() or None
+
+        if monto <= Decimal("0.00"):
+            cur.close()
+            conn.close()
+            return "El monto del abono debe ser mayor que 0", 400
+
+        cur.execute(
+            """
+            SELECT saldo_pendiente, monto_pagado
+            FROM ventas
+            WHERE id = %s;
+            """,
+            (venta_id,),
+        )
+        row = cur.fetchone()
+        if not row:
+            cur.close()
+            conn.close()
+            return "Venta no encontrada", 404
+
+        saldo_actual = redondear_moneda(to_decimal(row[0]))
+        pagado_actual = redondear_moneda(to_decimal(row[1]))
+
+        if monto > saldo_actual:
+            cur.close()
+            conn.close()
+            return "El abono no puede superar el saldo pendiente", 400
+
+        nuevo_saldo = redondear_moneda(saldo_actual - monto)
+        nuevo_pagado = redondear_moneda(pagado_actual + monto)
+        nuevo_estado = "pagada" if nuevo_saldo == Decimal("0.00") else "pendiente"
+
+        cur.execute(
+            """
+            INSERT INTO abonos (venta_id, monto, nota)
+            VALUES (%s, %s, %s)
+            RETURNING id;
+            """,
+            (venta_id, monto, nota),
+        )
+        abono_id = cur.fetchone()[0]
+
+        cur.execute(
+            """
+            UPDATE ventas
+            SET monto_pagado = %s,
+                saldo_pendiente = %s,
+                estado = %s
+            WHERE id = %s;
+            """,
+            (nuevo_pagado, nuevo_saldo, nuevo_estado, venta_id),
+        )
+
+        if metodo == "efectivo":
+            cur.execute(
+                """
+                INSERT INTO movimientos_caja (tipo, motivo, metodo, monto, concepto, venta_id, abono_id)
+                VALUES ('entrada', 'abono', 'efectivo', %s, %s, %s, %s);
+                """,
+                (monto, f"Abono #{abono_id} a venta #{venta_id}", venta_id, abono_id),
+            )
+
+        conn.commit()
+        cur.close()
+        conn.close()
+        return redirect(url_for("movil_abonos"))
+
+    cur.execute(
+        """
+        SELECT
+            v.id,
+            COALESCE(c.nombre, 'Cliente sin registrar'),
+            v.total,
+            v.monto_pagado,
+            v.saldo_pendiente,
+            v.fecha
+        FROM ventas v
+        LEFT JOIN clientes c ON c.id = v.cliente_id
+        WHERE v.saldo_pendiente > 0
+        ORDER BY v.id DESC;
+        """
+    )
+    deudas = cur.fetchall()
+
+    cur.execute(
+        """
+        SELECT
+            a.id,
+            a.venta_id,
+            COALESCE(c.nombre, 'Cliente sin registrar'),
+            a.monto,
+            a.nota,
+            a.fecha
+        FROM abonos a
+        JOIN ventas v ON v.id = a.venta_id
+        LEFT JOIN clientes c ON c.id = v.cliente_id
+        ORDER BY a.id DESC
+        LIMIT 15;
+        """
+    )
+    historial_abonos = cur.fetchall()
+
+    cur.close()
+    conn.close()
+
+    return render_template(
+        "movil_abonos.html",
+        deudas=deudas,
+        historial_abonos=historial_abonos,
+    )
+
+
 if __name__ == "__main__":
-    app.run(debug=True)
+    port = int(os.getenv("PORT", 5000))
+    app.run(host="0.0.0.0", port=port, debug=False)
