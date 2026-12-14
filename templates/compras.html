@@ -1,0 +1,447 @@
+{% extends "base.html" %}
+
+{% block title %}Compras · Kamy Store{% endblock %}
+
+{% block content %}
+<section class="tarjeta">
+    <h2>Registrar compra / pedido</h2>
+    <form action="{{ url_for('compras') }}" method="POST" id="form-compra">
+        <div class="grid-campos">
+            <div class="campo">
+                <label for="proveedor">Proveedor o tienda (opcional)</label>
+                <input id="proveedor" name="proveedor" type="text" placeholder="Ej. Mercado Oriental, Distribuidora...">
+            </div>
+
+            <div class="campo">
+                <label for="metodo_pago">Método de pago</label>
+                <select id="metodo_pago" name="metodo_pago">
+                    <option value="efectivo" selected>Efectivo (sale de caja)</option>
+                    <option value="transferencia">Transferencia</option>
+                </select>
+            </div>
+
+            <div class="campo">
+                <label for="notas">Notas (opcional)</label>
+                <input id="notas" name="notas" type="text" placeholder="Ej. Pedido semanal, reposición...">
+            </div>
+        </div>
+
+        <div id="contenedor-items-compra">
+            <div class="fila-item">
+                <select name="producto_id" class="select-producto-compra" required>
+                    <option value="">Selecciona un producto...</option>
+                    {% for pr in lista_productos %}
+                        <option
+                            value="{{ pr[0] }}"
+                            data-costo="{{ pr[3] }}"
+                            data-precio="{{ pr[4] }}"
+                            data-credito="{{ pr[5] }}"
+                            {% if nuevo_prod_id and (pr[0] | string) == nuevo_prod_id %}selected{% endif %}
+                        >
+                            {{ pr[1] }} (Stock: {{ pr[2] }})
+                        </option>
+                    {% endfor %}
+                </select>
+
+                <input
+                    type="number"
+                    name="cantidad"
+                    class="input-cantidad-compra"
+                    step="1"
+                    min="1"
+                    value="1"
+                    placeholder="Cant."
+                    title="Cantidad comprada"
+                    required
+                >
+
+                <input
+                    type="number"
+                    name="costo_unitario"
+                    class="input-costo-compra"
+                    step="0.01"
+                    min="0.01"
+                    placeholder="Costo (C$)"
+                    title="Cuánto te costó cada uno"
+                    required
+                >
+
+                <input
+                    type="number"
+                    name="precio_venta"
+                    class="input-precio-compra"
+                    step="0.01"
+                    min="0.01"
+                    placeholder="Contado (C$)"
+                    title="Precio de contado"
+                    required
+                >
+
+                <input
+                    type="number"
+                    name="precio_credito"
+                    class="input-credito-compra"
+                    step="0.01"
+                    min="0.01"
+                    placeholder="Fiado (C$)"
+                    title="Precio fiado (si lo dejas vacío usa el de contado)"
+                >
+
+                <span class="resumen-fila-compra" style="font-size: 13px; line-height: 1.35;">
+                    Costo: <strong class="subtotal-fila-compra">C$ 0.00</strong><br>
+                    Gan. contado: <strong class="ganancia-fila-compra" style="color: #15803d;">C$ 0.00</strong><br>
+                    Gan. fiado: <strong class="ganancia-fiado-fila-compra" style="color: #0369a1;">C$ 0.00</strong>
+                </span>
+
+                <button type="button" class="btn btn-nuevo-prod-fila" title="Crear producto nuevo">
+                    + Nuevo
+                </button>
+
+                <button type="button" class="btn btn-quitar-compra" title="Quitar fila">✕</button>
+            </div>
+        </div>
+
+        <button type="button" class="btn" id="btn-agregar-fila-compra">+ Agregar fila</button>
+
+        <div class="total-box" style="display: flex; flex-wrap: wrap; gap: 18px; align-items: center;">
+            <span>Total compra: <strong id="total-compra-texto">C$ 0.00</strong></span>
+            <span>Ganancia contado: <strong id="total-ganancia-texto" style="color: #15803d;">C$ 0.00</strong></span>
+            <span>Ganancia fiado: <strong id="total-ganancia-fiado-texto" style="color: #0369a1;">C$ 0.00</strong></span>
+        </div>
+
+        <button type="submit" class="btn">Guardar compra</button>
+    </form>
+</section>
+
+<section class="tarjeta oculto" id="panel-nuevo-producto">
+    <h2>Agregar producto nuevo para esta compra</h2>
+    <form action="{{ url_for('compra_nuevo_producto') }}" method="POST" id="form-nuevo-producto">
+        <div class="grid-campos">
+            <div class="campo">
+                <label for="np_codigo">Código (opcional)</label>
+                <input id="np_codigo" name="codigo" type="text" placeholder="Ej. KS-015, CAM-01">
+            </div>
+
+            <div class="campo">
+                <label for="np_nombre">Nombre del producto *</label>
+                <input id="np_nombre" name="nombre" type="text" placeholder="Ej. Sandalias plataforma negras" required>
+            </div>
+
+            <div class="campo">
+                <label for="np_categoria">Categoría (opcional)</label>
+                <input id="np_categoria" name="categoria" type="text" placeholder="Ej. Calzado, Ropa, Accesorios">
+            </div>
+
+            <div class="campo">
+                <label for="np_costo">Costo que me costó (C$) *</label>
+                <input id="np_costo" name="costo" type="number" step="0.01" min="0.01" placeholder="Ej. 350.00" required>
+            </div>
+
+            <div class="campo">
+                <label for="np_precio">Precio de contado (C$) *</label>
+                <input id="np_precio" name="precio" type="number" step="0.01" min="0.01" placeholder="Ej. 550.00" required>
+            </div>
+
+            <div class="campo">
+                <label for="np_precio_credito">Precio fiado (C$)</label>
+                <input id="np_precio_credito" name="precio_credito" type="number" step="0.01" min="0.01" placeholder="Ej. 620.00 (opcional)">
+            </div>
+
+            <div class="campo">
+                <label for="np_stock_minimo">Stock mínimo (opcional)</label>
+                <input id="np_stock_minimo" name="stock_minimo" type="number" step="1" min="0" value="0">
+            </div>
+        </div>
+
+        <div class="total-box" style="display: flex; flex-wrap: wrap; gap: 18px;">
+            <span>Ganancia unit. contado: <strong id="np-ganancia-unit" style="color: #15803d;">C$ 0.00</strong></span>
+            <span>Ganancia unit. fiado: <strong id="np-ganancia-fiado-unit" style="color: #0369a1;">C$ 0.00</strong></span>
+        </div>
+
+        <button type="submit" class="btn">Crear y seleccionar en compra</button>
+        <button type="button" class="btn" id="btn-cerrar-nuevo-prod">Cancelar</button>
+    </form>
+</section>
+
+<section class="tarjeta">
+    <h2>Compras recientes</h2>
+    {% if lista_compras %}
+        <div class="tabla-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Compra #</th>
+                        <th>Proveedor</th>
+                        <th>Total</th>
+                        <th>Ganancia contado</th>
+                        <th>Ganancia fiado</th>
+                        <th>Notas</th>
+                        <th>Fecha</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for c in lista_compras %}
+                        <tr>
+                            <td><strong>#{{ c[0] }}</strong></td>
+                            <td>{{ c[1] or 'Sin proveedor' }}</td>
+                            <td><strong>C$ {{ c[2] }}</strong></td>
+                            <td><strong style="color: #15803d;">C$ {{ c[3] }}</strong></td>
+                            <td><strong style="color: #0369a1;">C$ {{ c[4] }}</strong></td>
+                            <td>{{ c[5] or '-' }}</td>
+                            <td>{{ c[6] }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p>No hay compras registradas todavía.</p>
+    {% endif %}
+</section>
+
+<section class="tarjeta">
+    <h2>Detalle de productos comprados</h2>
+    {% if detalles_compras %}
+        <div class="tabla-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Compra #</th>
+                        <th>Producto</th>
+                        <th>Cantidad</th>
+                        <th>Costo unit.</th>
+                        <th>Subtotal</th>
+                        <th>Ganancia contado</th>
+                        <th>Ganancia fiado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for dc in detalles_compras %}
+                        <tr>
+                            <td><strong>#{{ dc[0] }}</strong></td>
+                            <td>{{ dc[1] }}</td>
+                            <td>{{ dc[2] }}</td>
+                            <td>C$ {{ dc[3] }}</td>
+                            <td><strong>C$ {{ dc[4] }}</strong></td>
+                            <td><strong style="color: #15803d;">C$ {{ dc[5] }}</strong></td>
+                            <td><strong style="color: #0369a1;">C$ {{ dc[6] }}</strong></td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p>No hay detalles de compras todavía.</p>
+    {% endif %}
+</section>
+
+<script>
+(function () {
+    const contenedor = document.getElementById("contenedor-items-compra");
+    const btnAgregar = document.getElementById("btn-agregar-fila-compra");
+    const totalTexto = document.getElementById("total-compra-texto");
+    const totalGananciaTexto = document.getElementById("total-ganancia-texto");
+    const totalGananciaFiadoTexto = document.getElementById("total-ganancia-fiado-texto");
+
+    const panelNuevoProd = document.getElementById("panel-nuevo-producto");
+    const btnCerrarNuevoProd = document.getElementById("btn-cerrar-nuevo-prod");
+    const inputNpNombre = document.getElementById("np_nombre");
+    const inputNpCosto = document.getElementById("np_costo");
+    const inputNpPrecio = document.getElementById("np_precio");
+    const inputNpPrecioCredito = document.getElementById("np_precio_credito");
+    const npGananciaUnitTexto = document.getElementById("np-ganancia-unit");
+    const npGananciaFiadoUnitTexto = document.getElementById("np-ganancia-fiado-unit");
+
+    function formatoCordobas(num) {
+        return "C$ " + num.toFixed(2);
+    }
+
+    function actualizarPreviewNuevoProducto() {
+        const c = inputNpCosto ? parseFloat(inputNpCosto.value || "0") : 0;
+        const p = inputNpPrecio ? parseFloat(inputNpPrecio.value || "0") : 0;
+        const pCredRaw = inputNpPrecioCredito ? parseFloat(inputNpPrecioCredito.value || "0") : 0;
+        const pCred = pCredRaw > 0 ? pCredRaw : p;
+
+        if (npGananciaUnitTexto) {
+            const gCont = (c > 0 && p > 0) ? (p - c) : 0;
+            npGananciaUnitTexto.textContent = formatoCordobas(gCont);
+            npGananciaUnitTexto.style.color = gCont < 0 ? "#b91c1c" : "#15803d";
+        }
+        if (npGananciaFiadoUnitTexto) {
+            const gFiado = (c > 0 && pCred > 0) ? (pCred - c) : 0;
+            npGananciaFiadoUnitTexto.textContent = formatoCordobas(gFiado);
+            npGananciaFiadoUnitTexto.style.color = gFiado < 0 ? "#b91c1c" : "#0369a1";
+        }
+    }
+
+    if (inputNpCosto) inputNpCosto.addEventListener("input", actualizarPreviewNuevoProducto);
+    if (inputNpPrecio) inputNpPrecio.addEventListener("input", actualizarPreviewNuevoProducto);
+    if (inputNpPrecioCredito) inputNpPrecioCredito.addEventListener("input", actualizarPreviewNuevoProducto);
+
+    function autocompletarPreciosFila(fila) {
+        const selectProd = fila.querySelector(".select-producto-compra");
+        const inputCosto = fila.querySelector(".input-costo-compra");
+        const inputPrecio = fila.querySelector(".input-precio-compra");
+        const inputCredito = fila.querySelector(".input-credito-compra");
+        if (!selectProd || !selectProd.value) return;
+
+        const opcion = selectProd.selectedOptions[0];
+        if (!opcion) return;
+
+        const costoGuardado = parseFloat(opcion.getAttribute("data-costo") || "0");
+        const precioGuardado = parseFloat(opcion.getAttribute("data-precio") || "0");
+        const creditoGuardado = parseFloat(opcion.getAttribute("data-credito") || "0");
+
+        if (inputCosto && costoGuardado > 0) inputCosto.value = costoGuardado.toFixed(2);
+        if (inputPrecio && precioGuardado > 0) inputPrecio.value = precioGuardado.toFixed(2);
+        if (inputCredito && creditoGuardado > 0) inputCredito.value = creditoGuardado.toFixed(2);
+    }
+
+    function recalcularCompra() {
+        let totalCosto = 0;
+        let totalGananciaContado = 0;
+        let totalGananciaFiado = 0;
+        const filas = contenedor ? contenedor.querySelectorAll(".fila-item") : [];
+
+        filas.forEach((fila) => {
+            const inputCant = fila.querySelector(".input-cantidad-compra");
+            const inputCosto = fila.querySelector(".input-costo-compra");
+            const inputPrecio = fila.querySelector(".input-precio-compra");
+            const inputCredito = fila.querySelector(".input-credito-compra");
+            const spanSub = fila.querySelector(".subtotal-fila-compra");
+            const spanGan = fila.querySelector(".ganancia-fila-compra");
+            const spanGanFiado = fila.querySelector(".ganancia-fiado-fila-compra");
+
+            const cant = inputCant ? parseFloat(inputCant.value || "0") : 0;
+            const costo = inputCosto ? parseFloat(inputCosto.value || "0") : 0;
+            const precio = inputPrecio ? parseFloat(inputPrecio.value || "0") : 0;
+            const credRaw = inputCredito ? parseFloat(inputCredito.value || "0") : 0;
+            const precioCred = credRaw > 0 ? credRaw : precio;
+
+            const subtotalCosto = (cant > 0 && costo >= 0) ? cant * costo : 0;
+            const ganContado = (cant > 0 && costo > 0 && precio > 0) ? (precio - costo) * cant : 0;
+            const ganFiado = (cant > 0 && costo > 0 && precioCred > 0) ? (precioCred - costo) * cant : 0;
+
+            totalCosto += subtotalCosto;
+            totalGananciaContado += ganContado;
+            totalGananciaFiado += ganFiado;
+
+            if (spanSub) spanSub.textContent = formatoCordobas(subtotalCosto);
+            if (spanGan) {
+                spanGan.textContent = formatoCordobas(ganContado);
+                spanGan.style.color = ganContado < 0 ? "#b91c1c" : "#15803d";
+            }
+            if (spanGanFiado) {
+                spanGanFiado.textContent = formatoCordobas(ganFiado);
+                spanGanFiado.style.color = ganFiado < 0 ? "#b91c1c" : "#0369a1";
+            }
+        });
+
+        if (totalTexto) totalTexto.textContent = formatoCordobas(totalCosto);
+        if (totalGananciaTexto) {
+            totalGananciaTexto.textContent = formatoCordobas(totalGananciaContado);
+            totalGananciaTexto.style.color = totalGananciaContado < 0 ? "#b91c1c" : "#15803d";
+        }
+        if (totalGananciaFiadoTexto) {
+            totalGananciaFiadoTexto.textContent = formatoCordobas(totalGananciaFiado);
+            totalGananciaFiadoTexto.style.color = totalGananciaFiado < 0 ? "#b91c1c" : "#0369a1";
+        }
+    }
+
+    function abrirPanelNuevoProducto() {
+        if (!panelNuevoProd) return;
+        panelNuevoProd.classList.remove("oculto");
+        panelNuevoProd.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        if (inputNpNombre) inputNpNombre.focus();
+    }
+
+    if (btnCerrarNuevoProd && panelNuevoProd) {
+        btnCerrarNuevoProd.addEventListener("click", function () {
+            panelNuevoProd.classList.add("oculto");
+        });
+    }
+
+    function enlazarFila(fila) {
+        const selectProd = fila.querySelector(".select-producto-compra");
+        const inputCant = fila.querySelector(".input-cantidad-compra");
+        const inputCosto = fila.querySelector(".input-costo-compra");
+        const inputPrecio = fila.querySelector(".input-precio-compra");
+        const inputCredito = fila.querySelector(".input-credito-compra");
+        const btnNuevoProd = fila.querySelector(".btn-nuevo-prod-fila");
+        const btnQuitar = fila.querySelector(".btn-quitar-compra");
+
+        if (selectProd) {
+            selectProd.addEventListener("change", function () {
+                autocompletarPreciosFila(fila);
+                recalcularCompra();
+            });
+        }
+        if (inputCant) inputCant.addEventListener("input", recalcularCompra);
+        if (inputCosto) inputCosto.addEventListener("input", recalcularCompra);
+        if (inputPrecio) inputPrecio.addEventListener("input", recalcularCompra);
+        if (inputCredito) inputCredito.addEventListener("input", recalcularCompra);
+        if (btnNuevoProd) btnNuevoProd.addEventListener("click", abrirPanelNuevoProducto);
+        if (btnQuitar) {
+            btnQuitar.addEventListener("click", function () {
+                const totalFilas = contenedor.querySelectorAll(".fila-item").length;
+                if (totalFilas > 1) {
+                    fila.remove();
+                    recalcularCompra();
+                } else {
+                    if (selectProd) selectProd.value = "";
+                    if (inputCant) inputCant.value = "1";
+                    if (inputCosto) inputCosto.value = "";
+                    if (inputPrecio) inputPrecio.value = "";
+                    if (inputCredito) inputCredito.value = "";
+                    recalcularCompra();
+                }
+            });
+        }
+    }
+
+    if (contenedor) {
+        contenedor.querySelectorAll(".fila-item").forEach((fila) => {
+            enlazarFila(fila);
+            autocompletarPreciosFila(fila);
+        });
+    }
+
+    if (btnAgregar && contenedor) {
+        btnAgregar.addEventListener("click", function () {
+            const primeraFila = contenedor.querySelector(".fila-item");
+            if (!primeraFila) return;
+            const nuevaFila = primeraFila.cloneNode(true);
+            const selectProd = nuevaFila.querySelector(".select-producto-compra");
+            const inputCant = nuevaFila.querySelector(".input-cantidad-compra");
+            const inputCosto = nuevaFila.querySelector(".input-costo-compra");
+            const inputPrecio = nuevaFila.querySelector(".input-precio-compra");
+            const inputCredito = nuevaFila.querySelector(".input-credito-compra");
+            const spanSub = nuevaFila.querySelector(".subtotal-fila-compra");
+            const spanGan = nuevaFila.querySelector(".ganancia-fila-compra");
+            const spanGanFiado = nuevaFila.querySelector(".ganancia-fiado-fila-compra");
+
+            if (selectProd) selectProd.value = "";
+            if (inputCant) inputCant.value = "1";
+            if (inputCosto) inputCosto.value = "";
+            if (inputPrecio) inputPrecio.value = "";
+            if (inputCredito) inputCredito.value = "";
+            if (spanSub) spanSub.textContent = "C$ 0.00";
+            if (spanGan) {
+                spanGan.textContent = "C$ 0.00";
+                spanGan.style.color = "#15803d";
+            }
+            if (spanGanFiado) {
+                spanGanFiado.textContent = "C$ 0.00";
+                spanGanFiado.style.color = "#0369a1";
+            }
+
+            enlazarFila(nuevaFila);
+            contenedor.appendChild(nuevaFila);
+            recalcularCompra();
+        });
+    }
+
+    recalcularCompra();
+})();
+</script>
+{% endblock %}

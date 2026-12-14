@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+
+{% block title %}Caja · Kamy Store{% endblock %}
+
+{% block content %}
+<section class="kpis">
+    <div class="kpi">
+        <span>Efectivo disponible</span>
+        <strong>C$ {{ efectivo_disponible }}</strong>
+    </div>
+    <div class="kpi">
+        <span>Inversión propia</span>
+        <strong>C$ {{ total_inversion_propia }}</strong>
+    </div>
+    <div class="kpi">
+        <span>Total ventas</span>
+        <strong>C$ {{ total_ventas }}</strong>
+    </div>
+    <div class="kpi">
+        <span>Por cobrar</span>
+        <strong>C$ {{ total_por_cobrar }}</strong>
+    </div>
+</section>
+
+<section class="tarjeta">
+    <h2>Registrar movimiento de caja</h2>
+    <form action="{{ url_for('movimiento_caja_manual') }}" method="POST">
+        <div class="grid-campos">
+            <div class="campo">
+                <label for="motivo">Motivo</label>
+                <select id="motivo" name="motivo" required>
+                    <option value="inversion_propia">Inversión propia</option>
+                    <option value="venta">Venta</option>
+                    <option value="abono">Abono</option>
+                    <option value="compra">Compra</option>
+                    <option value="gasto_retiro">Salida de dinero</option>
+                </select>
+            </div>
+
+            <div class="campo">
+                <label for="metodo">Método</label>
+                <select id="metodo" name="metodo">
+                    <option value="efectivo" selected>Efectivo</option>
+                    <option value="transferencia">Transferencia</option>
+                </select>
+            </div>
+
+            <div class="campo">
+                <label for="monto">Monto (C$)</label>
+                <input id="monto" name="monto" type="number" step="0.01" min="0.01" required>
+            </div>
+
+            <div class="campo">
+                <label for="concepto">Concepto (opcional)</label>
+                <input id="concepto" name="concepto" type="text" placeholder="Ej. Cambio, retiro, abono...">
+            </div>
+        </div>
+
+        <div class="grid-campos">
+            <div class="campo">
+                <label for="venta_id">ID Venta (opcional)</label>
+                <input id="venta_id" name="venta_id" type="number" min="1">
+            </div>
+
+            <div class="campo">
+                <label for="abono_id">ID Abono (opcional)</label>
+                <input id="abono_id" name="abono_id" type="number" min="1">
+            </div>
+
+            <div class="campo">
+                <label for="compra_id">ID Compra (opcional)</label>
+                <input id="compra_id" name="compra_id" type="number" min="1">
+            </div>
+        </div>
+
+        <button type="submit" class="btn">Guardar movimiento</button>
+    </form>
+</section>
+
+<section class="tarjeta">
+    <h2>Últimos movimientos de caja</h2>
+    {% if movimientos %}
+        <div class="tabla-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Tipo</th>
+                        <th>Motivo</th>
+                        <th>Monto</th>
+                        <th>Concepto</th>
+                        <th>Fecha</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for m in movimientos %}
+                        <tr>
+                            <td>{{ m[0] }}</td>
+                            <td>{{ m[1] }}</td>
+                            <td>{{ m[2] }}</td>
+                            <td>C$ {{ m[3] }}</td>
+                            <td>{{ m[7] }}</td>
+                            <td>{{ m[8] }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p>No hay movimientos de caja registrados todavía.</p>
+    {% endif %}
+</section>
+{% endblock %}

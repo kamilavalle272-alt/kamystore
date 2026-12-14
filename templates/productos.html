@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+
+{% block title %}Productos · Kamy Store{% endblock %}
+
+{% block content %}
+<section class="tarjeta">
+    <h2>Agregar producto</h2>
+    <form action="{{ url_for('productos') }}" method="POST" enctype="multipart/form-data">
+        <div class="grid-campos">
+            <div class="campo">
+                <label for="codigo">Código</label>
+                <input id="codigo" name="codigo" type="text" placeholder="Ej. KS-001" required>
+            </div>
+
+            <div class="campo">
+                <label for="nombre">Nombre del producto</label>
+                <input id="nombre" name="nombre" type="text" placeholder="Ej. Blusa rosada, Sandalias..." required>
+            </div>
+
+            <div class="campo">
+                <label for="categoria">Categoría</label>
+                <input id="categoria" name="categoria" type="text" placeholder="Ej. Ropa, Calzado, Accesorios">
+            </div>
+
+            <div class="campo">
+                <label for="costo">Precio de costo (C$)</label>
+                <input id="costo" name="costo" type="number" step="0.01" min="0" value="0" required>
+            </div>
+        </div>
+
+        <div class="grid-campos">
+            <div class="campo">
+                <label for="precio">Precio de venta (C$)</label>
+                <input id="precio" name="precio" type="number" step="0.01" min="0.01" required>
+            </div>
+
+            <div class="campo">
+                <label for="stock">Stock inicial</label>
+                <input id="stock" name="stock" type="number" step="0.01" min="0" value="0" required>
+            </div>
+
+            <div class="campo">
+                <label for="stock_minimo">Stock mínimo</label>
+                <input id="stock_minimo" name="stock_minimo" type="number" step="0.01" min="0" value="0">
+            </div>
+
+            <div class="campo">
+                <label for="imagen">Imagen del producto (opcional)</label>
+                <input id="imagen" name="imagen" type="file" accept="image/*">
+            </div>
+        </div>
+
+        <button type="submit" class="btn">Guardar producto</button>
+    </form>
+</section>
+
+<section class="tarjeta">
+    <h2>Inventario de productos</h2>
+
+    <div class="grid-campos" style="margin-bottom: 18px;">
+        <div class="tarjeta" style="margin-bottom: 0;">
+            <div class="campo">
+                <label>Unidades disponibles</label>
+                <div style="font-size: 22px; font-weight: 800;">
+                    {{ total_unidades_disponibles }} u.
+                </div>
+            </div>
+        </div>
+
+        <div class="tarjeta" style="margin-bottom: 0;">
+            <div class="campo">
+                <label>Total invertido en productos</label>
+                <div style="font-size: 22px; font-weight: 800;">
+                    C$ {{ total_invertido_productos }}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if items %}
+        <div class="tabla-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Código</th>
+                        <th>Imagen</th>
+                        <th>Producto</th>
+                        <th>Categoría</th>
+                        <th>Costo</th>
+                        <th>Precio</th>
+                        <th>Ganancia</th>
+                        <th>Stock</th>
+                        <th>Mínimo</th>
+                        <th>Estado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in items %}
+                        {% set ganancia_unit = (p[5] or 0) - (p[4] or 0) %}
+                        <tr>
+                            <td>{{ p[0] }}</td>
+                            <td><strong>{{ p[1] or '-' }}</strong></td>
+                            <td>
+                                {% if p[9] %}
+                                    <img src="{{ p[9] }}" alt="{{ p[2] }}" class="thumb-prod">
+                                {% else %}
+                                    <span>-</span>
+                                {% endif %}
+                            </td>
+                            <td><strong>{{ p[2] }}</strong></td>
+                            <td>{{ p[3] or '-' }}</td>
+                            <td>C$ {{ p[4] }}</td>
+                            <td>C$ {{ p[5] }}</td>
+                            <td><strong>C$ {{ ganancia_unit }}</strong></td>
+                            <td>{{ p[7] }}</td>
+                            <td>{{ p[8] }}</td>
+                            <td>{{ 'Activo' if p[10] else 'Inactivo' }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p>No hay productos registrados todavía.</p>
+    {% endif %}
+</section>
+{% endblock %}

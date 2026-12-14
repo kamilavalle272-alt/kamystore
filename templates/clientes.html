@@ -1,0 +1,240 @@
+{% extends "base.html" %}
+
+{% block title %}Clientes y Deudas · Kamy Store{% endblock %}
+
+{% block content %}
+<section class="tarjeta">
+    <h2>Registrar cliente</h2>
+    <form action="{{ url_for('clientes') }}" method="POST">
+        <div class="grid-campos">
+            <div class="campo">
+                <label for="nombre">Nombre completo</label>
+                <input id="nombre" name="nombre" type="text" placeholder="Ej. María López" required>
+            </div>
+
+            <div class="campo">
+                <label for="telefono">Teléfono / WhatsApp</label>
+                <input id="telefono" name="telefono" type="text" placeholder="Ej. 8888-0000">
+            </div>
+
+            <div class="campo">
+                <label for="direccion">Dirección</label>
+                <input id="direccion" name="direccion" type="text" placeholder="Ej. Bello Horizonte, Managua">
+            </div>
+
+            <div class="campo">
+                <label for="notas">Notas (opcional)</label>
+                <input id="notas" name="notas" type="text" placeholder="Ej. Paga quincenal, clienta frecuente...">
+            </div>
+        </div>
+
+        <button type="submit" class="btn">Guardar cliente</button>
+    </form>
+</section>
+
+<section class="tarjeta">
+    <h2>Clientes registrados</h2>
+
+    <div class="grid-campos">
+        <div class="campo">
+            <label for="buscar">Buscar cliente por nombre o teléfono</label>
+            <input id="buscar" name="buscar" type="text" value="{{ buscar }}" placeholder="Escribe letras o números para filtrar..." autocomplete="off">
+        </div>
+    </div>
+
+    {% if lista_clientes %}
+        <div class="tabla-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Nombre</th>
+                        <th>Teléfono</th>
+                        <th>Dirección</th>
+                        <th>Notas</th>
+                        <th>Total vendido</th>
+                        <th>Cuánto debe</th>
+                    </tr>
+                </thead>
+                <tbody id="tbody-clientes">
+                    {% for c in lista_clientes %}
+                        {% set texto_busqueda = (c[1] or '') ~ ' ' ~ (c[2] or '') %}
+                        <tr data-texto="{{ texto_busqueda | lower }}" data-numeros="{{ (c[2] or '') | replace('-', '') | replace(' ', '') }}">
+                            <td>{{ c[0] }}</td>
+                            <td><strong>{{ c[1] }}</strong></td>
+                            <td>{{ c[2] or '-' }}</td>
+                            <td>{{ c[3] or '-' }}</td>
+                            <td>{{ c[4] or '-' }}</td>
+                            <td><strong>C$ {{ c[5] }}</strong></td>
+                            <td><strong>C$ {{ c[6] or 0 }}</strong></td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p id="sin-clientes-filtro" class="oculto">No hay clientes que coincidan con esa búsqueda.</p>
+    {% else %}
+        <p>No hay clientes registrados todavía.</p>
+    {% endif %}
+</section>
+
+<section class="tarjeta">
+    <h2>Ventas pendientes / Deudas por cobrar</h2>
+    {% if deudas %}
+        <div class="tabla-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Venta #</th>
+                        <th>Cliente</th>
+                        <th>Teléfono</th>
+                        <th>Total</th>
+                        <th>Pagado</th>
+                        <th>Saldo pendiente</th>
+                        <th>Fecha</th>
+                    </tr>
+                </thead>
+                <tbody id="tbody-deudas">
+                    {% for d in deudas %}
+                        {% set texto_deuda = (d[2] or '') ~ ' ' ~ (d[3] or '') %}
+                        <tr data-texto="{{ texto_deuda | lower }}" data-numeros="{{ (d[3] or '') | replace('-', '') | replace(' ', '') }}">
+                            <td>#{{ d[0] }}</td>
+                            <td><strong>{{ d[2] }}</strong></td>
+                            <td>{{ d[3] }}</td>
+                            <td>C$ {{ d[4] }}</td>
+                            <td>C$ {{ d[5] }}</td>
+                            <td><strong>C$ {{ d[6] }}</strong></td>
+                            <td>{{ d[7] }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p>No hay deudas pendientes registradas.</p>
+    {% endif %}
+</section>
+
+<section class="tarjeta">
+    <h2>Registrar abono</h2>
+    {% if deudas %}
+        <form action="{{ url_for('registrar_abono') }}" method="POST">
+            <div class="grid-campos">
+                <div class="campo">
+                    <label for="venta_id">Venta pendiente</label>
+                    <select id="venta_id" name="venta_id" required>
+                        {% for d in deudas %}
+                            <option value="{{ d[0] }}">Venta #{{ d[0] }} · {{ d[2] }} (Saldo: C$ {{ d[6] }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="campo">
+                    <label for="monto">Monto del abono (C$)</label>
+                    <input id="monto" name="monto" type="number" step="0.01" min="0.01" required>
+                </div>
+
+                <div class="campo">
+                    <label for="metodo">Método de pago</label>
+                    <select id="metodo" name="metodo">
+                        <option value="efectivo" selected>Efectivo</option>
+                        <option value="transferencia">Transferencia</option>
+                    </select>
+                </div>
+
+                <div class="campo">
+                    <label for="nota">Nota (opcional)</label>
+                    <input id="nota" name="nota" type="text" placeholder="Ej. Abono del día, transferencia...">
+                </div>
+            </div>
+
+            <button type="submit" class="btn">Registrar abono</button>
+        </form>
+    {% else %}
+        <p>No hay ventas con saldo pendiente para abonar.</p>
+    {% endif %}
+</section>
+
+<section class="tarjeta">
+    <h2>Últimos abonos</h2>
+    {% if historial_abonos %}
+        <div class="tabla-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Venta #</th>
+                        <th>Cliente</th>
+                        <th>Monto</th>
+                        <th>Nota</th>
+                        <th>Fecha</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for a in historial_abonos %}
+                        <tr>
+                            <td>{{ a[0] }}</td>
+                            <td>#{{ a[1] }}</td>
+                            <td><strong>{{ a[2] }}</strong></td>
+                            <td>C$ {{ a[3] }}</td>
+                            <td>{{ a[4] or '-' }}</td>
+                            <td>{{ a[5] }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p>No hay abonos registrados todavía.</p>
+    {% endif %}
+</section>
+
+<script>
+(function () {
+    const inputBuscar = document.getElementById("buscar");
+    const filasClientes = Array.from(document.querySelectorAll("#tbody-clientes tr"));
+    const filasDeudas = Array.from(document.querySelectorAll("#tbody-deudas tr"));
+    const msgClientes = document.getElementById("sin-clientes-filtro");
+
+    function coincideFila(fila, consultaRaw) {
+        const consulta = consultaRaw.trim().toLowerCase();
+        if (!consulta) return true;
+
+        const texto = (fila.getAttribute("data-texto") || "").toLowerCase();
+        const digitosConsulta = consulta.replace(/[^0-9]/g, "");
+        const digitosFila = fila.getAttribute("data-numeros") || "";
+
+        const coincideTexto = texto.includes(consulta);
+        const coincideNumero = digitosConsulta.length > 0 && digitosFila.includes(digitosConsulta);
+
+        return coincideTexto || coincideNumero;
+    }
+
+    function aplicarFiltro() {
+        const valor = inputBuscar ? inputBuscar.value : "";
+        let visibles = 0;
+
+        filasClientes.forEach((fila) => {
+            const ok = coincideFila(fila, valor);
+            fila.style.display = ok ? "" : "none";
+            if (ok) visibles += 1;
+        });
+
+        if (msgClientes) {
+            msgClientes.classList.toggle("oculto", !valor.trim() || visibles > 0);
+        }
+
+        filasDeudas.forEach((fila) => {
+            const ok = coincideFila(fila, valor);
+            fila.style.display = ok ? "" : "none";
+        });
+    }
+
+    if (inputBuscar) {
+        inputBuscar.addEventListener("input", aplicarFiltro);
+        inputBuscar.addEventListener("keyup", aplicarFiltro);
+        aplicarFiltro();
+    }
+})();
+</script>
+{% endblock %}

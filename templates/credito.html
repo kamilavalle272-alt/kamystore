@@ -1,0 +1,231 @@
+{% extends "base.html" %}
+
+{% block title %}Crédito · Kamy Store{% endblock %}
+
+{% block content %}
+<section class="tarjeta">
+    <h2>Registrar abono</h2>
+    {% if deudas %}
+        <form action="{{ url_for('registrar_abono') }}" method="POST" id="form-abono">
+            <div class="grid-campos">
+                <div class="campo">
+                    <label for="venta_id">Cliente</label>
+                    <select id="venta_id" name="venta_id" required>
+                        <option value="">Selecciona un cliente...</option>
+                        {% for d in deudas %}
+                            <option value="{{ d[0] }}" data-saldo="{{ d[6] }}">
+                                {{ d[2] }} · Venta #{{ d[0] }} (Saldo: C$ {{ d[6] }})
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="campo">
+                    <label for="monto">Monto del abono (C$)</label>
+                    <input id="monto" name="monto" type="number" step="0.01" min="0.01" placeholder="0.00" required>
+                </div>
+
+                <div class="campo">
+                    <label for="metodo">Método de pago</label>
+                    <select id="metodo" name="metodo">
+                        <option value="efectivo" selected>Efectivo</option>
+                        <option value="transferencia">Transferencia</option>
+                    </select>
+                </div>
+
+                <div class="campo">
+                    <label for="nota">Nota (opcional)</label>
+                    <input id="nota" name="nota" type="text" placeholder="Ej. Abono quincenal">
+                </div>
+            </div>
+
+            <div class="total-box oculto" id="info-saldo-box">
+                Saldo pendiente actual: <strong id="saldo-actual-texto">C$ 0.00</strong>
+                · Nuevo saldo después del abono: <strong id="nuevo-saldo-texto">C$ 0.00</strong>
+            </div>
+
+            <button type="submit" class="btn">Guardar abono</button>
+        </form>
+    {% else %}
+        <p>No hay ventas a crédito con saldo pendiente en este momento.</p>
+    {% endif %}
+</section>
+
+<section class="tarjeta">
+    <h2>Cuentas por cobrar</h2>
+    {% if deudas %}
+        <div class="grid-campos">
+            <div class="campo">
+                <label for="buscar-deuda">Buscar cliente, teléfono o venta #</label>
+                <input id="buscar-deuda" type="text" placeholder="Escribe para filtrar al instante...">
+            </div>
+        </div>
+
+        <div class="tabla-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Venta #</th>
+                        <th>Cliente</th>
+                        <th>Teléfono</th>
+                        <th>Total</th>
+                        <th>Pagado</th>
+                        <th>Saldo pendiente</th>
+                        <th>Fecha</th>
+                        <th>Acción</th>
+                    </tr>
+                </thead>
+                <tbody id="tbody-deudas">
+                    {% for d in deudas %}
+                        <tr data-texto="{{ d[0] }} {{ d[2] }} {{ d[3] }}">
+                            <td><strong>#{{ d[0] }}</strong></td>
+                            <td>{{ d[2] }}</td>
+                            <td>{{ d[3] }}</td>
+                            <td>C$ {{ d[4] }}</td>
+                            <td>C$ {{ d[5] }}</td>
+                            <td><strong>C$ {{ d[6] }}</strong></td>
+                            <td>{{ d[7] }}</td>
+                            <td>
+                                <button
+                                    type="button"
+                                    class="btn btn-seleccionar-deuda"
+                                    data-venta-id="{{ d[0] }}"
+                                    data-saldo="{{ d[6] }}"
+                                    style="padding: 6px 12px; font-size: 12px;"
+                                >
+                                    Abonar
+                                </button>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p id="sin-deudas-filtro" class="oculto">No hay deudas que coincidan con la búsqueda.</p>
+    {% else %}
+        <p>Todas las ventas están pagadas.</p>
+    {% endif %}
+</section>
+
+<section class="tarjeta">
+    <h2>Historial reciente de abonos</h2>
+    {% if historial_abonos %}
+        <div class="tabla-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Abono #</th>
+                        <th>Venta #</th>
+                        <th>Cliente</th>
+                        <th>Monto</th>
+                        <th>Nota</th>
+                        <th>Fecha</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for a in historial_abonos %}
+                        <tr>
+                            <td><strong>#{{ a[0] }}</strong></td>
+                            <td>#{{ a[1] }}</td>
+                            <td>{{ a[2] }}</td>
+                            <td><strong>C$ {{ a[3] }}</strong></td>
+                            <td>{{ a[4] or '-' }}</td>
+                            <td>{{ a[5] }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p>No hay abonos registrados todavía.</p>
+    {% endif %}
+</section>
+
+<script>
+(function () {
+    const selectVenta = document.getElementById("venta_id");
+    const inputMonto = document.getElementById("monto");
+    const infoSaldoBox = document.getElementById("info-saldo-box");
+    const saldoActualTexto = document.getElementById("saldo-actual-texto");
+    const nuevoSaldoTexto = document.getElementById("nuevo-saldo-texto");
+    const buscarInput = document.getElementById("buscar-deuda");
+    const tbodyDeudas = document.getElementById("tbody-deudas");
+    const msgSinDeudas = document.getElementById("sin-deudas-filtro");
+
+    function formatoCordobas(num) {
+        return "C$ " + num.toFixed(2);
+    }
+
+    function actualizarCalculoAbono() {
+        if (!selectVenta || !inputMonto || !infoSaldoBox) return;
+        const opcion = selectVenta.selectedOptions[0];
+        const saldo = opcion ? parseFloat(opcion.getAttribute("data-saldo") || "0") : 0;
+
+        if (!selectVenta.value || saldo <= 0) {
+            infoSaldoBox.classList.add("oculto");
+            inputMonto.removeAttribute("max");
+            return;
+        }
+
+        infoSaldoBox.classList.remove("oculto");
+        inputMonto.max = saldo.toFixed(2);
+
+        const abono = Math.max(0, parseFloat(inputMonto.value || "0"));
+        const restante = Math.max(0, saldo - abono);
+
+        if (saldoActualTexto) saldoActualTexto.textContent = formatoCordobas(saldo);
+        if (nuevoSaldoTexto) nuevoSaldoTexto.textContent = formatoCordobas(restante);
+    }
+
+    if (selectVenta) {
+        selectVenta.addEventListener("change", function () {
+            const opcion = selectVenta.selectedOptions[0];
+            const saldo = opcion ? parseFloat(opcion.getAttribute("data-saldo") || "0") : 0;
+            if (saldo > 0 && inputMonto) {
+                inputMonto.value = saldo.toFixed(2);
+            }
+            actualizarCalculoAbono();
+        });
+    }
+
+    if (inputMonto) {
+        inputMonto.addEventListener("input", actualizarCalculoAbono);
+    }
+
+    document.querySelectorAll(".btn-seleccionar-deuda").forEach((btn) => {
+        btn.addEventListener("click", function () {
+            const ventaId = btn.getAttribute("data-venta-id");
+            const saldo = parseFloat(btn.getAttribute("data-saldo") || "0");
+            if (selectVenta && ventaId) {
+                selectVenta.value = ventaId;
+            }
+            if (inputMonto && saldo > 0) {
+                inputMonto.value = saldo.toFixed(2);
+            }
+            actualizarCalculoAbono();
+            window.scrollTo({ top: 0, behavior: "smooth" });
+            if (inputMonto) inputMonto.focus();
+        });
+    });
+
+    if (buscarInput && tbodyDeudas) {
+        const filas = Array.from(tbodyDeudas.querySelectorAll("tr"));
+        buscarInput.addEventListener("input", function () {
+            const q = buscarInput.value.trim().toLowerCase();
+            let visibles = 0;
+
+            filas.forEach((fila) => {
+                const texto = (fila.getAttribute("data-texto") || "").toLowerCase();
+                const ok = !q || texto.includes(q);
+                fila.style.display = ok ? "" : "none";
+                if (ok) visibles += 1;
+            });
+
+            if (msgSinDeudas) {
+                msgSinDeudas.classList.toggle("oculto", !q || visibles > 0);
+            }
+        });
+    }
+})();
+</script>
+{% endblock %}

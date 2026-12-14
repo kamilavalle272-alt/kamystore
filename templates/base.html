@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Kamy Store{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a class="marca" href="{{ url_for('index') }}" title="Menú de Kamy Store">
+                <img src="{{ url_for('static', filename='img/logo.png') }}" alt="Logo de Kamy Store" class="logo-nav">
+                <span class="marca-texto">Kamy Store</span>
+            </a>
+
+            <nav class="nav-links" aria-label="Navegación principal">
+                <a href="{{ url_for('index') }}" class="{% if request.endpoint == 'index' %}activo{% endif %}">Menú</a>
+                <a href="{{ url_for('caja') }}" class="{% if request.endpoint == 'caja' %}activo{% endif %}">Caja</a>
+                <a href="{{ url_for('productos') }}" class="{% if request.endpoint == 'productos' %}activo{% endif %}">Productos</a>
+                <a href="{{ url_for('clientes') }}" class="{% if request.endpoint == 'clientes' %}activo{% endif %}">Clientes</a>
+                <a href="{{ url_for('credito') }}" class="{% if request.endpoint == 'credito' %}activo{% endif %}">Crédito</a>
+                <a href="{{ url_for('ventas') }}" class="{% if request.endpoint == 'ventas' %}activo{% endif %}">Ventas</a>
+                <a href="{{ url_for('compras') }}" class="{% if request.endpoint == 'compras' %}activo{% endif %}">Compras</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="contenedor">
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="pie-pagina">
+        <span>Kamy Store · Gestión de ventas, inventario y caja</span>
+    </footer>
+</body>
+</html>
